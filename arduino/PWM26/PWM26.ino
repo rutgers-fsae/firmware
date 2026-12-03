@@ -184,12 +184,10 @@ void setup() {
 
   Serial.begin(115200);
 
-  // pump start up sequence
+  // Pump wake-up: CWA needs an uninterrupted >=3 ms HIGH at the pump.
+  // Output stage is inverting (see setPumpDuty), so MCU LOW = pump HIGH.
   digitalWrite(PUMP_PIN, LOW);
-  digitalWrite(PUMP_PIN, HIGH);
-  delayMicroseconds(3000);
-  setPumpDuty(95);
-  delay(100);
+  delay(10);
 
   // ── Configure timers ──────────────────────────────────────────────────
   setupTimer1(PUMP_FREQ); // D9  — pump,  500 Hz, Phase Correct PWM
@@ -206,7 +204,7 @@ void setup() {
 // ════════════════════════════════════════════════════════════════════════════
 
 void loop() {
-  pumpDuty = 70;
+  pumpDuty = 50;
   setPumpDuty(pumpDuty);
 
   // ── Read temperature ──────────────────────────────────────────────────
