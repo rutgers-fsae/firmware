@@ -3,6 +3,7 @@
 const std = @import("std");
 const microzig = @import("microzig");
 const logic = @import("root.zig");
+const sweep = @import("sweep.zig");
 const stm32 = microzig.hal;
 const peripherals = microzig.chip.peripherals;
 const rcc = stm32.rcc;
@@ -70,7 +71,16 @@ fn canInit() void {
     can.FFA1R.raw &= ~@as(u32, 1); // bank 0 -> FIFO0
     can.FB[0].FR1.raw = packedFilterId(protocol.bms);
     can.FB[0].FR2.raw = packedFilterId(protocol.inverter);
-    can.FA1R.raw |= 1;
+    // Banks 1-3: sweep inputs, two standard IDs per 32-bit list bank.
+    const sweep_ids = [_]u32{ sweep.id.motor_pos, sweep.id.current, sweep.id.torque, sweep.id.faults, sweep.id.param_resp, sweep.id.start };
+    inline for (0..3) |i| {
+        can.FB[i + 1].FR1.raw = sweep_ids[2 * i] << 21;
+        can.FB[i + 1].FR2.raw = sweep_ids[2 * i + 1] << 21;
+    }
+    can.FM1R.raw |= 0b1111;
+    can.FS1R.raw |= 0b1111;
+    can.FFA1R.raw &= ~@as(u32, 0b1111);
+    can.FA1R.raw |= 0b1111;
     can.FMR.modify(.{ .FINIT = 0 });
 
     can.MCR.modify(.{ .INRQ = 0 });
@@ -151,10 +161,18 @@ pub fn main() !void {
     var now_ms: u32 = 0;
     var controller = logic.Controller.init(protocol, now_ms);
 
+    var dyno = sweep.Sweep{};
+
     while (true) {
-        while (canReceive()) |frame| controller.ingest(frame, now_ms);
+        while (canReceive()) |frame| {
+            controller.ingest(frame, now_ms);
+            dyno.ingest(frame, now_ms);
+        }
         controller.tick(now_ms);
         _ = canTransmit(logic.infoFrame(controller));
+        const out = dyno.tick(now_ms, controller.state == .complete);
+        if (out.cmd) |f| _ = canTransmit(f);
+        if (out.aux) |f| _ = canTransmit(f);
 
         switch (controller.state) {
             .complete => pins.enable.put(1),
