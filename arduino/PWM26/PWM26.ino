@@ -29,7 +29,7 @@
 #define TEMP_PIN A2 // Coolant Temp 3 (NTC voltage divider)
 
 // ── PWM frequencies ──────────────────────────────────────────────────────────
-#define PUMP_FREQ 500.0  // Hz  — audible range is fine for pump
+#define PUMP_FREQ 111.0  // Hz  — audible range is fine for pump
 #define FAN_FREQ 25000.0 // Hz  — fan datasheet preferred frequency
 
 // ── Thermistor constants ─────────────────────────────────────────────────────
@@ -187,7 +187,7 @@ void setup() {
   // Pump wake-up: CWA needs an uninterrupted >=3 ms HIGH at the pump.
   // Output stage is inverting (see setPumpDuty), so MCU LOW = pump HIGH.
   digitalWrite(PUMP_PIN, LOW);
-  delay(10);
+  delay(100);
 
   // ── Configure timers ──────────────────────────────────────────────────
   setupTimer1(PUMP_FREQ); // D9  — pump,  500 Hz, Phase Correct PWM
@@ -204,7 +204,7 @@ void setup() {
 // ════════════════════════════════════════════════════════════════════════════
 
 void loop() {
-  pumpDuty = 50;
+  pumpDuty = 50; //DO NOT SET TO OVER 70
   setPumpDuty(pumpDuty);
 
   // ── Read temperature ──────────────────────────────────────────────────
