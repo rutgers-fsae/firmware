@@ -6,7 +6,7 @@ from datetime import datetime
 import serial
 from rich import print
 
-PORT = "/dev/cu.usbserial-DN7BORLC"
+PORT = "/dev/cu.usbserial-DNBK91JL"
 SERIAL_BAUD = 115200
 CAN_SPEED = 6
 RUN_ID = datetime.now().strftime("run-%Y-%m-%d_%H-%M-%S")
@@ -109,6 +109,12 @@ LABELS = [
     "TEMP510",
     "TEMP511",
     "TEMP512",
+    "TEMP513",
+    "TEMP514",
+    "TEMP515",
+    "TEMP516",
+    "TEMP517",
+    "TEMP518",
 ]
 
 temps = [0] * 90
