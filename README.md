@@ -13,7 +13,6 @@ and Zig `0.17.0-dev.1257+67b05e521` (the version required by the precharge firmw
 then run from the repository root:
 
 ```sh
-git submodule update --init daq-website
 npm ci
 uv sync --locked --project python
 npm run format
@@ -35,8 +34,8 @@ repository rulesets to require the `Code quality / quality` status check to bloc
 merges when checks fail; a workflow reports failed pushes but cannot prevent them.
 
 Checks cover tracked and new, non-ignored source owned by this repository.
-The `daq-website`, `temp-board-rewrite`, and `vectorNav` submodules need their own
-pipelines in their repositories. Upstream STM32 drivers, copied HAL/device headers,
+The `vectorNav` submodule needs its own
+pipeline in their repositories. Upstream STM32 drivers, copied HAL/device headers,
 and generated system startup code are excluded. CubeMX files containing user code
 are checked. Arduino sketches receive clang-format checks; board-specific Arduino
 compilation is outside this pipeline.

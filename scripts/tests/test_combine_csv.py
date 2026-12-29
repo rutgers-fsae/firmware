@@ -1,17 +1,12 @@
 from __future__ import annotations
 
 import csv
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from scripts.combine_csv import CombineError, combine_files, read_motec
-
-BACKEND_DIR = Path(__file__).resolve().parents[2] / "daq-website" / "backend"
-sys.path.insert(0, str(BACKEND_DIR))
-from app.services.csv_reader import _read_motec_csv  # noqa: E402
 
 MOTEC_METADATA = """Format,MoTeC CSV File,,,,Workbook,
 Venue,Test Track,,,,Worksheet,
@@ -75,11 +70,6 @@ class CombineCsvTests(unittest.TestCase):
         self.assertEqual(len(data), 4)
         self.assertEqual(data[0][header.index("VN yaw")], "1")
         self.assertEqual(data[2][header.index("VN event_type")], "Cone")
-
-        frame, parsed_units = _read_motec_csv(self.output)
-        self.assertEqual(len(frame), 4)
-        self.assertIn("VN gnss_speed", frame.columns)
-        self.assertEqual(parsed_units["VN gnss_speed"], "m/s")
 
     def test_offset_moves_vectornav_timestamps_later(self):
         self.write_vn([["2026-06-16T11:46:16.000-04:00", "7", "1", ""]])
