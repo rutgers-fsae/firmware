@@ -18,6 +18,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "rfr_can.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
@@ -48,22 +49,16 @@ UART_HandleTypeDef huart2;
 static const ProtocolConfig BASE_CONFIG = {
     .ready = false, // Change to true once ready
     .bitrate = 500000,
-    .bms = {.id = 0x6B1,
-            .kind = STANDARD,
-            .offset = 2,
-            .width = TWO,
-            .endian = BIG,
+    // Frame IDs and byte layouts come from can/rfr.dbc via rfr_can.h.
+    // divisor 10 matches the DBC scale of 0.1 V/bit for both voltages.
+    .bms = {.id = RFR_CAN_BMS_STATUS_FRAME_ID,
+            .kind = RFR_CAN_BMS_STATUS_IS_EXTENDED ? EXTENDED : STANDARD,
             .multiplier = 1,
-            .divisor = 10,
-            .cartOffset = 5},
-    .inverter = {.id = 0x0A7,
-                 .kind = STANDARD,
-                 .offset = 0,
-                 .width = TWO,
-                 .endian = LITTLE,
+            .divisor = 10},
+    .inverter = {.id = RFR_CAN_INV_DC_BUS_VOLTAGE_FRAME_ID,
+                 .kind = RFR_CAN_INV_DC_BUS_VOLTAGE_IS_EXTENDED ? EXTENDED : STANDARD,
                  .multiplier = 1,
-                 .divisor = 10,
-                 .cartOffset = 0},
+                 .divisor = 10},
     .minVoltage = 0,
     .maxVoltage = 450,
     .thresholdPercent = 90,
@@ -326,9 +321,6 @@ bool checkSpec(VoltageSpec spec) {
   if (spec.kind == EXTENDED && spec.id > 0x1FFFFFFF) {
     return false;
   }
-  if ((spec.offset + (uint8_t)spec.width) > 8) {
-    return false;
-  }
   if (spec.divisor == 0) {
     return false;
   }
@@ -386,26 +378,22 @@ DecodeError checkCart(const Frame *frame, VoltageSpec spec, bool *outCart) {
   if (!matchSpec(frame, spec)) {
     return WRONG_FRAME;
   }
-  // No cart flag present but valid frame
-  if (!spec.cartOffset) {
+  // Only the BMS frame carries a cart flag
+  if (spec.id != RFR_CAN_BMS_STATUS_FRAME_ID) {
     *outCart = false;
     return OK;
   }
-  if (frame->dlc <= spec.cartOffset) {
+
+  struct rfr_can_bms_status_t msg;
+  if (rfr_can_bms_status_unpack(&msg, frame->data, frame->dlc) != 0) {
     return PAYLOAD_TOO_SHORT;
   }
-
-  uint8_t raw = frame->data[spec.cartOffset];
-
-  if (raw == 0) {
-    *outCart = true;
-    return OK;
-  } else if (raw == 1) {
-    *outCart = false;
-    return OK;
+  if (!rfr_can_bms_status_on_cart_flag_is_in_range(msg.on_cart_flag)) {
+    return INVALID_CART_FLAG;
   }
 
-  return INVALID_CART_FLAG;
+  *outCart = (msg.on_cart_flag == RFR_CAN_BMS_STATUS_ON_CART_FLAG_ON_CART_CHOICE);
+  return OK;
 }
 
 void controllerLatch(Controller *self, Fault fault) {
@@ -418,35 +406,24 @@ DecodeError decodeVoltage(const Frame *frame, VoltageSpec spec, uint32_t *outVal
     return REMOTE_FRAME;
   if (!matchSpec(frame, spec))
     return WRONG_FRAME;
-  if (frame->dlc < (spec.offset + (uint8_t)spec.width))
-    return PAYLOAD_TOO_SHORT;
-  if (spec.divisor == 0)
-    return INVALID_SCALE;
 
   uint32_t raw = 0;
-  const uint8_t *p = &frame->data[spec.offset];
-
-  switch (spec.width) {
-  case ONE:
-    raw = p[0];
-    break;
-  case TWO:
-    if (spec.endian == LITTLE) {
-      raw = (uint32_t)p[0] | ((uint32_t)p[1] << 8);
-    } else {
-      raw = ((uint32_t)p[0] << 8) | (uint32_t)p[1];
-    }
-    break;
-  case FOUR:
-    if (spec.endian == LITTLE) {
-      raw =
-          (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-    } else {
-      raw =
-          ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | (uint32_t)p[3];
-    }
-    break;
+  if (spec.id == RFR_CAN_BMS_STATUS_FRAME_ID) {
+    struct rfr_can_bms_status_t msg;
+    if (rfr_can_bms_status_unpack(&msg, frame->data, frame->dlc) != 0)
+      return PAYLOAD_TOO_SHORT;
+    raw = msg.pack_voltage;
+  } else if (spec.id == RFR_CAN_INV_DC_BUS_VOLTAGE_FRAME_ID) {
+    struct rfr_can_inv_dc_bus_voltage_t msg;
+    if (rfr_can_inv_dc_bus_voltage_unpack(&msg, frame->data, frame->dlc) != 0)
+      return PAYLOAD_TOO_SHORT;
+    raw = msg.dc_bus_voltage;
+  } else {
+    return WRONG_FRAME;
   }
+
+  if (spec.divisor == 0)
+    return INVALID_SCALE;
 
   uint64_t scaled = (uint64_t)raw * spec.multiplier;
   if (scaled > 0xFFFFFFFFULL) {
@@ -604,27 +581,27 @@ bool txCAN(const Frame *frame) {
 }
 
 Frame infoFrame(const Controller *self) {
-  Frame frame = {.id = CAN_ID, .kind = STANDARD, .remote = false, .dlc = 5, .data = {0}};
+  struct rfr_can_precharge_info_t msg = {0};
   if (self->fault != NONE) {
-    frame.data[0] = (uint8_t)self->fault;
-  } else {
-    if (self->state == COMPLETE) {
-      frame.data[0] = 7;
-    } else if (self->state == PRECHARGING) {
-      frame.data[0] = 8;
-    } else {
-      frame.data[0] = 0;
-    }
+    msg.status = (uint8_t)self->fault;
+  } else if (self->state == COMPLETE) {
+    msg.status = RFR_CAN_PRECHARGE_INFO_STATUS_COMPLETE_CHOICE;
+  } else if (self->state == PRECHARGING) {
+    msg.status = RFR_CAN_PRECHARGE_INFO_STATUS_PRECHARGING_CHOICE;
   }
-
   if (self->bms.valid) {
-    frame.data[1] = (uint8_t)((self->bms.value >> 8) & 0xFF);
-    frame.data[2] = (uint8_t)(self->bms.value & 0xFF);
+    msg.bms_voltage = (uint16_t)self->bms.value;
   }
   if (self->inverter.valid) {
-    frame.data[3] = (uint8_t)((self->inverter.value >> 8) & 0xFF);
-    frame.data[4] = (uint8_t)(self->inverter.value & 0xFF);
+    msg.inverter_voltage = (uint16_t)self->inverter.value;
   }
+
+  Frame frame = {.id = RFR_CAN_PRECHARGE_INFO_FRAME_ID,
+                 .kind = RFR_CAN_PRECHARGE_INFO_IS_EXTENDED ? EXTENDED : STANDARD,
+                 .remote = false,
+                 .dlc = RFR_CAN_PRECHARGE_INFO_LENGTH,
+                 .data = {0}};
+  (void)rfr_can_precharge_info_pack(frame.data, &msg, sizeof(frame.data));
   return frame;
 }
 /* USER CODE END 4 */

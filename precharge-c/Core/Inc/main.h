@@ -43,10 +43,6 @@ extern "C" {
 /* USER CODE BEGIN ET */
 typedef enum { STANDARD, EXTENDED } FrameKind;
 
-typedef enum { LITTLE, BIG } Endian;
-
-typedef enum { ONE = 1, TWO = 2, FOUR = 4 } Width;
-
 typedef enum { WAITING_FOR_BMS, PRECHARGING, COMPLETE, FAULT } State;
 
 typedef enum {
@@ -80,12 +76,8 @@ typedef struct {
 typedef struct {
   uint32_t id;
   FrameKind kind;
-  uint8_t offset;
-  Width width;
-  Endian endian;
   uint32_t multiplier;
   uint32_t divisor;
-  uint8_t cartOffset;
 } VoltageSpec;
 
 typedef struct {
@@ -122,7 +114,6 @@ typedef struct {
 
 /* Exported constants --------------------------------------------------------*/
 /* USER CODE BEGIN EC */
-#define CAN_ID 0x0D3
 #define LOOP_PERIOD_MS 5
 /* USER CODE END EC */
 
