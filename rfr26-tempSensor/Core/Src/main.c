@@ -7,6 +7,7 @@
  */
 
 #include "main.h"
+#include "rfr_can.h"
 // #include <stdio.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -32,6 +33,11 @@ typedef struct {
 #define CAN_TX_TIMEOUT_MS 100U
 // #define USE_SEMIHOSTING			true
 #define SHOW_CHANNEL_TEMPS true
+
+_Static_assert(RFR_CAN_DAQ_CHANNEL_TEMPS_IS_EXTENDED,
+               "tempSensor sends extended IDs; keep rfr.dbc in sync");
+_Static_assert(RFR_CAN_TEMP_BMS_STATS_IS_EXTENDED,
+               "tempSensor sends extended IDs; keep rfr.dbc in sync");
 
 /* ---------------------------------------------------------------------------
  * Biquad IIR filter — 2nd-order Butterworth lowpass at 5 kHz
@@ -167,19 +173,24 @@ static HAL_StatusTypeDef CAN_SendFrame(void) {
 
 // send 7 individual channels temperatures through CAN
 static HAL_StatusTypeDef CAN_SendChannelTemp(uint32_t id, uint8_t temp[7]) {
+  // Layout comes from can/rfr.dbc. The id varies per group of 7 channels, but the layout is shared.
+  const struct rfr_can_daq_channel_temps_t msg = {
+      .temp0 = (int8_t)temp[0],
+      .temp1 = (int8_t)temp[1],
+      .temp2 = (int8_t)temp[2],
+      .temp3 = (int8_t)temp[3],
+      .temp4 = (int8_t)temp[4],
+      .temp5 = (int8_t)temp[5],
+      .temp6 = (int8_t)temp[6],
+  };
+
   TxHeader.ExtId = id;
   TxHeader.IDE = CAN_ID_EXT;
   TxHeader.RTR = CAN_RTR_DATA;
-  TxHeader.DLC = 8u;
+  TxHeader.DLC = RFR_CAN_DAQ_CHANNEL_TEMPS_LENGTH;
   TxHeader.TransmitGlobalTime = DISABLE;
 
-  TxData[0] = (uint8_t)(int8_t)temp[0];
-  TxData[1] = (uint8_t)(int8_t)temp[1];
-  TxData[2] = (uint8_t)(int8_t)temp[2];
-  TxData[3] = (uint8_t)(int8_t)temp[3];
-  TxData[4] = (uint8_t)(int8_t)temp[4];
-  TxData[5] = (uint8_t)(int8_t)temp[5];
-  TxData[6] = (uint8_t)(int8_t)temp[6];
+  (void)rfr_can_daq_channel_temps_pack(TxData, &msg, sizeof(TxData));
 
   // Checksum = sum of bytes 0–6, no seed
   uint8_t checksum = 0u;
@@ -192,20 +203,23 @@ static HAL_StatusTypeDef CAN_SendChannelTemp(uint32_t id, uint8_t temp[7]) {
 
 // send the max/min temperatures to the BMS over CAN
 static HAL_StatusTypeDef CAN_SendTemperatureStatistics(TempStatistics_t *stats) {
-  TxHeader.ExtId = 0x1839F380;
+  const struct rfr_can_temp_bms_stats_t msg = {
+      .module_number = 0,
+      .lowest_temp = (int8_t)stats->min_temp,
+      .highest_temp = (int8_t)stats->max_temp,
+      .max_channel = stats->max_channel,
+      .const4 = 1,
+      .const5 = 1,
+      .const6 = 0,
+  };
+
+  TxHeader.ExtId = RFR_CAN_TEMP_BMS_STATS_FRAME_ID;
   TxHeader.IDE = CAN_ID_EXT;
   TxHeader.RTR = CAN_RTR_DATA;
-  TxHeader.DLC = 8u;
+  TxHeader.DLC = RFR_CAN_TEMP_BMS_STATS_LENGTH;
   TxHeader.TransmitGlobalTime = DISABLE;
 
-  TxData[0] = 0;
-  TxData[1] = (uint8_t)(int8_t)stats->min_temp;
-  TxData[2] = (uint8_t)(int8_t)stats->max_temp;
-  //	TxData[3] = (uint8_t) (int8_t) 67;
-  TxData[3] = (uint8_t)(int8_t)stats->max_channel;
-  TxData[4] = 1;
-  TxData[5] = 1;
-  TxData[6] = 0;
+  (void)rfr_can_temp_bms_stats_pack(TxData, &msg, sizeof(TxData));
 
   // Checksum = sum of bytes 0–6, no seed
   uint8_t checksum = 0u;
@@ -381,7 +395,8 @@ static void ScanAllMuxChannels(TempStatistics_t *stats, bool report) {
         uint16_t raw = ADC1_ReadRawSettled(); // each sample takes 4us
 
         //					double filtered = Biquad_Process(mux, ch, (double)
-        //raw); 					uint16_t raw_f = (uint16_t) (filtered + 0.5);
+        // raw); 					uint16_t raw_f = (uint16_t) (filtered +
+        // 0.5);
         if (raw <= 1911 || raw >= 2962) { // only accept temps between 0 and 60C
           faults++;
           continue;

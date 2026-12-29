@@ -1,0 +1,58 @@
+VERSION "prototype"
+
+NS_ :
+
+BS_:
+
+BU_: BMS INVERTER PRECHARGE TEMPSENSOR
+
+BO_ 1713 BMS_Status: 6 BMS
+ SG_ PackVoltage : 23|16@0+ (0.1,0) [0|6553.5] "V" PRECHARGE
+ SG_ OnCartFlag : 47|8@0+ (1,0) [0|1] "" PRECHARGE
+
+BO_ 167 INV_DcBusVoltage: 2 INVERTER
+ SG_ DcBusVoltage : 0|16@1+ (0.1,0) [0|6553.5] "V" PRECHARGE
+
+BO_ 211 PRECHARGE_Info: 5 PRECHARGE
+ SG_ Status : 7|8@0+ (1,0) [0|255] "" Vector__XXX
+ SG_ BmsVoltage : 15|16@0+ (1,0) [0|65535] "V" Vector__XXX
+ SG_ InverterVoltage : 31|16@0+ (1,0) [0|65535] "V" Vector__XXX
+
+BO_ 2147483649 DAQ_ChannelTemps: 8 TEMPSENSOR
+ SG_ Temp0 : 0|8@1- (1,0) [-128|127] "degC" Vector__XXX
+ SG_ Temp1 : 8|8@1- (1,0) [-128|127] "degC" Vector__XXX
+ SG_ Temp2 : 16|8@1- (1,0) [-128|127] "degC" Vector__XXX
+ SG_ Temp3 : 24|8@1- (1,0) [-128|127] "degC" Vector__XXX
+ SG_ Temp4 : 32|8@1- (1,0) [-128|127] "degC" Vector__XXX
+ SG_ Temp5 : 40|8@1- (1,0) [-128|127] "degC" Vector__XXX
+ SG_ Temp6 : 48|8@1- (1,0) [-128|127] "degC" Vector__XXX
+ SG_ Checksum : 56|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 2553934720 TEMP_BmsStats: 8 TEMPSENSOR
+ SG_ ModuleNumber : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ LowestTemp : 8|8@1- (1,0) [-128|127] "degC" Vector__XXX
+ SG_ HighestTemp : 16|8@1- (1,0) [-128|127] "degC" Vector__XXX
+ SG_ MaxChannel : 24|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Const4 : 32|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Const5 : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Const6 : 48|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Checksum : 56|8@1+ (1,0) [0|255] "" Vector__XXX
+
+CM_ BO_ 1713 "Standard ID. Firmware requires DLC >= 6.";
+CM_ SG_ 1713 PackVoltage "Firmware config divisor is 10 (0.1 V/bit); scripts/precharge_can_sim.py says 1 V/bit. Confirm which is right.";
+CM_ SG_ 1713 OnCartFlag "Inverted: 0 means on cart, 1 means in car.";
+CM_ BO_ 167 "Standard ID. Firmware requires DLC >= 2.";
+CM_ BO_ 211 "Standard ID. Voltages are whole volts after firmware scaling.";
+CM_ SG_ 211 Status "0 idle/waiting, 1-6 fault code, 7 complete, 8 precharging.";
+CM_ BO_ 2147483649 "Extended ID 0x1. The tempSensor sends this layout 13 times per scan with IDs 1, 8, 15, ..., 85 (DAQ_BASE_ID + 7*n), each carrying 7 consecutive channels. Only the first ID is listed here; the rest share this layout.";
+CM_ SG_ 2147483649 Checksum "Sum of bytes 0-6 plus 65, modulo 256. DBC cannot express this; firmware fills it in.";
+CM_ BO_ 2553934720 "Extended ID 0x1839F380, min/max temperature report to the BMS.";
+CM_ SG_ 2553934720 ModuleNumber "Firmware always sends 0.";
+CM_ SG_ 2553934720 MaxChannel "Firmware stores highTemps (a count) here; the name follows the TempStatistics_t field.";
+CM_ SG_ 2553934720 Const4 "Firmware always sends 1. Meaning is defined by the BMS, not documented in this repo.";
+CM_ SG_ 2553934720 Const5 "Firmware always sends 1. Meaning is defined by the BMS, not documented in this repo.";
+CM_ SG_ 2553934720 Const6 "Firmware always sends 0. Meaning is defined by the BMS, not documented in this repo.";
+CM_ SG_ 2553934720 Checksum "Sum of bytes 0-6 plus 65, modulo 256. DBC cannot express this; firmware fills it in.";
+
+VAL_ 1713 OnCartFlag 0 "OnCart" 1 "InCar";
+VAL_ 211 Status 0 "Idle" 1 "StaleBms" 2 "StaleInverter" 3 "Configuration" 4 "MalformedFrame" 5 "ImplausibleVoltage" 6 "Timeout" 7 "Complete" 8 "Precharging";

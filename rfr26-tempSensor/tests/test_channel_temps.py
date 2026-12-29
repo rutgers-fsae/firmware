@@ -13,6 +13,7 @@ helpers = "static HAL_StatusTypeDef CAN_SendFrame(void) {" + helpers
 mock = r"""
 #include <assert.h>
 #include <stdint.h>
+#include "rfr_can.h"
 enum { HAL_OK, HAL_ERROR, HAL_BUSY, HAL_TIMEOUT };
 typedef int HAL_StatusTypeDef;
 enum { CAN_ID_EXT=4, CAN_RTR_DATA=0, DISABLE=0, CAN_TX_TIMEOUT_MS=100,
@@ -74,7 +75,7 @@ int main(void) {
 }
 """
 assert "#define DAQ_BASE_ID 1U" in source
-assert "CAN_SendChannelTemp(DAQ_BASE_ID + i, sendTemp)" in source
+assert "CAN_SendChannelTemp(DAQ_BASE_ID + base, &temps[base])" in source
 assert "RCC_PLL_MUL6" in source and "hcan.Init.Prescaler = 2;" in source
 assert "hcan.Init.AutoBusOff = ENABLE;" in source
 assert "hcan.Init.AutoRetransmission = ENABLE;" in source
@@ -89,7 +90,10 @@ with tempfile.TemporaryDirectory() as directory:
             "-Wall",
             "-Wextra",
             "-Werror",
+            "-I",
+            str(root / "Core/Inc"),
             str(path / "test.c"),
+            str(root / "Core/Src/rfr_can.c"),
             "-o",
             str(path / "test"),
         ],

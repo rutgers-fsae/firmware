@@ -5,7 +5,7 @@ import { extname } from "node:path";
 
 // Submodules and upstream STM32 drivers are maintained outside this repository.
 const excluded =
-  /^(daq-website|temp-board-rewrite|vectorNav)\/|\/Drivers\/|\/Core\/Inc\/stm32f(?:103.*|1xx_hal(?:_can|_flash)?)\.h$|\/Core\/Src\/system_stm32f1xx\.c$/;
+  /^(daq-website|temp-board-rewrite|vectorNav)\/|\/Drivers\/|\/Core\/Inc\/stm32f(?:103.*|1xx_hal(?:_can|_flash)?)\.h$|\/Core\/Src\/system_stm32f1xx\.c$|\/Core\/(?:Src|Inc)\/rfr_can\.[ch]$/;
 const owned = (path) => !excluded.test(path) && existsSync(path);
 const run = (command, args, options = {}) => {
   console.log(`\n> ${command} ${args.join(" ")}`);
@@ -39,6 +39,8 @@ if (mode === "test") {
   assert(excluded.test("precharge-c/Core/Inc/stm32f1xx_hal_can.h"));
   assert(!excluded.test("precharge-c/Core/Inc/stm32f1xx_hal_conf.h"));
   assert(!excluded.test("precharge-c/Core/Src/main.c"));
+  assert(excluded.test("precharge-c/Core/Src/rfr_can.c"));
+  assert(excluded.test("rfr26-tempSensor/Core/Inc/rfr_can.h"));
   assert(!excluded.test("new-project/main.c"));
   assert.deepEqual(pushRanges("refs/heads/main abc refs/heads/main def\n"), [
     ["def", "abc"],
