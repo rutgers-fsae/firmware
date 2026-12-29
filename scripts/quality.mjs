@@ -5,7 +5,7 @@ import { extname } from "node:path";
 
 // Submodules and upstream STM32 drivers are maintained outside this repository.
 const excluded =
-  /^vectorNav\/|\/Drivers\/|\/Core\/Inc\/stm32f(?:103.*|1xx_hal(?:_can|_flash)?)\.h$|\/Core\/Src\/system_stm32f1xx\.c$/;
+  /^vectorNav(?:\/|$)|\/Drivers\/|\/Core\/Inc\/stm32f(?:103.*|1xx_hal(?:_can|_flash)?)\.h$|\/Core\/Src\/system_stm32f1xx\.c$/;
 const owned = (path) => !excluded.test(path) && existsSync(path);
 const run = (command, args, options = {}) => {
   console.log(`\n> ${command} ${args.join(" ")}`);
@@ -34,6 +34,8 @@ const pushRanges = (input) =>
 const mode = process.argv[2];
 if (mode === "test") {
   assert(excluded.test("vectorNav/python/example.py"));
+  assert(excluded.test("vectorNav/src/main.c"));
+  assert(excluded.test("vectorNav"));
   assert(excluded.test("precharge-c/Drivers/hal.c"));
   assert(excluded.test("precharge-c/Core/Inc/stm32f1xx_hal_can.h"));
   assert(!excluded.test("precharge-c/Core/Inc/stm32f1xx_hal_conf.h"));
